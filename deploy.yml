@@ -1,0 +1,20 @@
+# Deploy settings for Fabric item definitions. Read by src/deploy/deploy.py and the deploy workflow.
+# Workspace IDs stay as placeholders until the sandbox workspace exists. The deploy refuses to run
+# while any value starts with REPLACE_WITH.
+
+source_dir: workspace              # folder with exported Fabric item definitions (Git format)
+
+# Item types to deploy. Names follow the Fabric Git folder suffixes; VERIFY against your items.
+item_types:
+  - Notebook
+  - Lakehouse
+  - DataPipeline
+  - SemanticModel
+  - Report
+  - VariableLibrary
+
+environments:
+  test:
+    workspace_id: REPLACE_WITH_TEST_WORKSPACE_ID
+  prod:
+    workspace_id: REPLACE_WITH_PROD_WORKSPACE_ID

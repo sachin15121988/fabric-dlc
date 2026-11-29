@@ -1,0 +1,92 @@
+# Deploys Fabric item definitions from workspace/ to the test and prod workspaces.
+#
+# Safety layers:
+#   1. Nothing deploys unless the repo variable FABRIC_DEPLOY_ENABLED is set to "true".
+#   2. The plan job runs on every change and needs no Azure access.
+#   3. Each deploy job uses a GitHub environment (test, prod). That environment's required
+#      reviewer must approve before the job starts.
+#   4. prod deploys only on manual run (workflow_dispatch), never on push.
+#
+# Repo variables needed (Settings > Secrets and variables > Actions > Variables):
+#   FABRIC_DEPLOY_ENABLED   "true" once the values below are set
+#   AZURE_CLIENT_ID         app registration (service principal) used for deploys
+#   AZURE_TENANT_ID
+#   AZURE_SUBSCRIPTION_ID
+# Login uses OIDC federated credentials, so no client secret is stored in GitHub.
+name: deploy-fabric
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Environment to deploy to"
+        type: choice
+        options: [test, prod]
+        default: test
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  plan:
+    name: Plan (no Azure access)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Show what would deploy
+        run: |
+          python3 src/deploy/deploy.py --environment test
+          python3 src/deploy/deploy.py --environment prod
+
+  deploy-test:
+    name: Deploy to test
+    needs: plan
+    if: vars.FABRIC_DEPLOY_ENABLED == 'true' && (github.event_name == 'push' || inputs.target == 'test')
+    runs-on: ubuntu-latest
+    environment: test
+    concurrency:
+      group: fabric-deploy-test
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml fabric-cicd azure-identity
+      - name: Deploy to test workspace
+        run: python3 src/deploy/deploy.py --environment test --execute
+
+  deploy-prod:
+    name: Deploy to prod
+    needs: plan
+    if: vars.FABRIC_DEPLOY_ENABLED == 'true' && github.event_name == 'workflow_dispatch' && inputs.target == 'prod'
+    runs-on: ubuntu-latest
+    environment: prod
+    concurrency:
+      group: fabric-deploy-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml fabric-cicd azure-identity
+      - name: Deploy to prod workspace
+        run: python3 src/deploy/deploy.py --environment prod --execute
