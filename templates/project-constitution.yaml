@@ -1,0 +1,86 @@
+# project-constitution.yaml
+# The decisions that govern how this project is built, versioned, approved and released.
+# Decided once in phase 0 (define), approved by the people named, then changed only through an ADR.
+# The plugin asks each question below. Use UNKNOWN where the answer is not yet known; the plugin
+# will block the gate that needs it. Do not fill in client secrets, tokens or tenant IDs here.
+
+schema_version: 1
+project_id: cust-acme-sales          # must equal project.id in project-definition.yaml
+
+decision:
+  status: draft                      # draft | approved
+  approved_by_roles: []              # e.g. [project_lead, customer_business_owner]  (roles, not names)
+  approved_on: UNKNOWN
+  notes: ""
+
+# ---------------------------------------------------------------
+# 1. Source control platform.
+# azure_devops : one Azure DevOps Git repo (default in this practice)
+# github       : one GitHub repo
+# dual         : both. One is the primary of record; the other is a read-only mirror.
+# ---------------------------------------------------------------
+source_control:
+  mode: dual                         # azure_devops | github | dual
+  primary_of_record: azure_devops    # azure_devops | github   (required for dual)
+  mirror: github                     # azure_devops | github   (required for dual; must differ from primary)
+  mirror_direction: primary_to_mirror   # fixed. The mirror is never edited directly.
+  mirror_sync: scheduled_pipeline    # scheduled_pipeline | on_push | manual
+  mirror_frequency: daily            # daily | hourly | on_push
+  fabric_connection: primary_only    # a Fabric workspace connects to one branch only. Keep primary_only.
+  azure_devops:
+    organisation: UNKNOWN            # e.g. https://dev.azure.com/<org>
+    project: UNKNOWN
+    repo: UNKNOWN
+  github:
+    organisation: UNKNOWN            # e.g. the org or user name on GitHub
+    repo: UNKNOWN
+    visibility: private              # private | internal | UNKNOWN
+  branch_model: trunk_with_release   # trunk | trunk_with_release | gitflow
+  protected_branches: [main, test, prod]
+
+# ---------------------------------------------------------------
+# 2. Code format
+# ipynb_source : the repo keeps .ipynb with outputs stripped. Converted to Fabric's format on deploy.
+# fabric_native: the repo keeps Fabric's notebook-content format. .ipynb only for local work.
+# ---------------------------------------------------------------
+notebook_format: ipynb_source
+strip_outputs_before_commit: true    # nbstripout or equivalent; required for ipynb_source
+
+# ---------------------------------------------------------------
+# 3. Orchestration
+# ---------------------------------------------------------------
+orchestrator: fabric_pipelines       # fabric_pipelines | adf | databricks_workflows | mixed
+
+# ---------------------------------------------------------------
+# 4. Commit and push policy. Decided with the project and the client.
+# ---------------------------------------------------------------
+commit_policy:
+  who_commits: ai_on_feature_branch  # human | ai_on_feature_branch
+  ai_may_push: feature_branches_only # fixed. The AI never pushes to a protected branch.
+  commit_trigger: on_gate_approval   # on_gate_approval | per_story | per_pr_only
+  client_repo: false                 # true when the code lives in a client-owned repo
+  client_approval_before_commit: per_batch   # none | per_batch | per_release
+  signed_commits: false              # true if the client requires signed commits
+  pr_required_for_main: true         # fixed for protected branches
+
+# ---------------------------------------------------------------
+# 5. Lifecycle to production
+# ---------------------------------------------------------------
+lifecycle:
+  pilot_required: true
+  pilot:
+    duration_weeks: 4
+    users: UNKNOWN                   # who uses it during the pilot
+    success_criteria: UNKNOWN        # measurable, e.g. "freshness SLA met 95% of days; 0 P1 incidents"
+  production_readiness_review: true  # gate G7 includes the readiness checklist
+  hypercare_weeks: 2
+  handover_to: UNKNOWN               # the operations team that receives the platform
+  decommission_policy: retire_after_parallel_run   # retire_after_parallel_run | keep_legacy | UNKNOWN
+
+# ---------------------------------------------------------------
+# 6. Standards and references
+# ---------------------------------------------------------------
+standards_profile: industry_default  # see knowledge/industry-references.md
+ai_policy:
+  autonomy: draft                    # suggest | draft | execute   (also set in project-definition.yaml)
+  client_ai_policy_reviewed: false   # true when the client's AI or data policy has been reviewed

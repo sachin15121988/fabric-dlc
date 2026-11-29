@@ -1,0 +1,249 @@
+# project-definition.yaml
+# The single input that drives the whole lifecycle. Fill this in once per customer project.
+# Anything marked TODO is optional for a POC but required before Production.
+# Use "UNKNOWN" when you do not know yet. The plugin will raise it as an open question
+# instead of guessing.
+
+schema_version: 1
+
+project:
+  id: cust-acme-sales            # short, lowercase, used in workspace and repo names
+  name: Acme Sales Analytics
+  customer: Acme Corp            # used only inside the customer repo, never in AI prompts unless needed
+  owner: Sachin Sisodiya
+  delivery_stage: POC            # POC | MVP | PRODUCTION
+  target_go_live: 2027-03-31
+  industry: retail               # drives default compliance checks
+  compliance: [GDPR]             # e.g. GDPR, HIPAA, PCI, SOX, RBI, none
+  regions: [India]               # data residency matters for capacity placement
+  mode: greenfield               # greenfield | brownfield | hybrid  (see knowledge/brownfield-assessment.md)
+  scale_profile: M               # S | M | L | E  (see knowledge/scale-profiles.md)
+  total_raw_volume: 2TB          # now and year-3 estimate, used to confirm scale_profile
+  team_size_after_go_live: 5
+
+# ---------------------------------------------------------------
+# Existing estate. Required when mode is brownfield or hybrid.
+# ---------------------------------------------------------------
+legacy:
+  fabric_workspaces: []          # e.g. [acme-sales-prod]
+  adf_factories: []              # e.g. [adf-acme-prod-ci]
+  databricks_workspaces: []      # e.g. [dbw-acme-prod]
+  repos: []                      # existing repos in scope
+  reports_in_scope: []           # Power BI reports or semantic models to keep working
+  migration_strategy: UNKNOWN    # strangler | lift_and_shift | rebuild  (ADR required)
+  parallel_run_days: 14
+
+# ---------------------------------------------------------------
+# Business use cases. Each one becomes a testable acceptance spec.
+# ---------------------------------------------------------------
+use_cases:
+  - id: uc1
+    title: Daily sales performance dashboard
+    business_question: How did revenue, margin and returns trend by region and channel?
+    consumers: [Regional managers, Finance]
+    consumer_type: power_bi        # power_bi | api | sql_query | ml | export
+    freshness_sla: 6h             # time from source change to dashboard
+    history_required: 3y
+    acceptance:                    # write these as checks; they become tests
+      - "Daily revenue reconciles to SAP within 0.1%"
+      - "Dashboard refresh completes in < 3 s for the 'last 90 days' view"
+      - "No duplicate order_line_id in gold.fact_sales"
+
+# ---------------------------------------------------------------
+# Sources. One block per source system. This is the main variable across projects.
+# ---------------------------------------------------------------
+sources:
+  - id: sap_orders
+    system: SAP S/4HANA
+    type: sap_table                # sql_server | azure_sql | oracle | postgres | mysql | sap_table | sap_odp
+                                   # | rest_api | soap | sftp | blob | adls | file_csv | file_excel
+                                   # | eventhub | kafka | cosmos | dataverse | salesforce | mirrored_db | other
+    connectivity: on_prem_gateway  # public | on_prem_gateway | vnet_gateway | private_endpoint | vpn
+    auth: service_account          # managed_identity | service_principal | service_account | api_key | oauth | sas
+    secret_location: key_vault     # key_vault is the only accepted value for production
+    volume:
+      rows_per_day: 2000000
+      initial_load_rows: 800000000
+      avg_row_bytes: 300
+    change_detection: cdc          # full_load | watermark | cdc | log_based | event | file_drop | mirroring
+    watermark_column: UPDATED_AT   # if watermark
+    delete_handling: soft_flag     # hard_delete | soft_flag | snapshot_compare | none
+    schema_drift: occasional       # never | occasional | frequent
+    pii_columns: [CUSTOMER_EMAIL, CUSTOMER_PHONE]
+    classification: confidential   # public | internal | confidential | restricted
+    owner_contact: UNKNOWN
+    refresh_frequency: 4h
+    notes: Extractor licence to be confirmed
+
+  - id: crm_accounts
+    system: Salesforce
+    type: salesforce
+    connectivity: public
+    auth: oauth
+    secret_location: key_vault
+    volume: {rows_per_day: 20000, initial_load_rows: 500000, avg_row_bytes: 800}
+    change_detection: watermark
+    watermark_column: LastModifiedDate
+    delete_handling: none
+    schema_drift: never
+    pii_columns: [Email, Phone]
+    classification: confidential
+    refresh_frequency: 6h
+
+  - id: store_pos_files
+    system: Store POS exports
+    type: sftp
+    connectivity: vpn
+    auth: service_account
+    secret_location: key_vault
+    volume: {rows_per_day: 300000, avg_row_bytes: 200}
+    change_detection: file_drop
+    file_pattern: "pos_*.csv.gz"
+    delete_handling: none
+    schema_drift: occasional
+    pii_columns: []
+    classification: internal
+    refresh_frequency: daily_0200
+
+# ---------------------------------------------------------------
+# Platform: Fabric footprint and engineering conventions.
+# Leave blank to take the defaults from skills/fabric-dlc/knowledge/fabric-standards.md
+# ---------------------------------------------------------------
+platform:
+  fabric_capacity:
+    sku: F64                       # F2..F2048; size from Capacity Metrics after POC
+    region: Central India
+    sizing_basis: UNKNOWN         # e.g. "POC load test on 10% sample"
+    billing: reserved              # payg | reserved | autoscale
+  environments: [dev, test, prod]
+  workspace_strategy: per_env_per_domain   # single | per_env | per_env_per_domain | per_env_per_layer
+  naming:                           # pattern tokens: {domain} {env} {layer} {project}
+    workspace: "{project}-{env}"
+    lakehouse: "lh_{layer}"
+  items:                            # the plugin proposes these; override to force a choice
+    bronze: lakehouse
+    silver: lakehouse
+    gold: lakehouse                 # lakehouse | warehouse
+    streaming: none                 # none | eventhouse | eventstream
+    orchestration: pipelines
+    transform_language: pyspark     # pyspark | spark_sql | tsql | dataflow_gen2 | mixed
+  source_control:
+    provider: azure_devops          # azure_devops | github
+    repo: UNKNOWN
+    branching: trunk_with_release   # trunk | gitflow | trunk_with_release
+  deployment: fabric_cicd           # fabric_deployment_pipelines | fabric_cicd | rest_api | manual_poc
+  identity: workspace_identity    # managed identities for connections, Key Vault for secrets
+
+# ---------------------------------------------------------------
+# Azure tooling around Fabric. See knowledge/azure-devops-standards.md and azure-platform-standards.md
+# ---------------------------------------------------------------
+tooling:
+  azure_devops:
+    organisation: UNKNOWN          # e.g. https://dev.azure.com/<org>  (not a secret; keep it out of AI prompts if the customer prefers)
+    project: UNKNOWN
+    area_path: UNKNOWN
+    boards_process: agile          # agile | scrum | basic | cmmi (UNKNOWN if not known)
+    environments: [dev, test, prod]     # ADO environments with approvals on test and prod
+    variable_group_keyvault: UNKNOWN   # Key Vault name linked to the variable group
+    service_connection_auth: workload_identity   # workload_identity | service_principal
+  orchestrator: fabric_pipelines   # fabric_pipelines | adf | databricks_workflows | mixed
+  adf:
+    factories: []                  # only if orchestrator is adf or mixed
+    managed_vnet: UNKNOWN          # true | false | UNKNOWN (Fabric parity for managed VNet: VERIFY)
+  databricks:
+    workspaces: []                 # only if Databricks is used
+    unity_catalog: true
+    integration_with_fabric: none  # none | catalog_mirror | publish_catalog | federation (VERIFY status)
+  notebook_format: ipynb_source    # ipynb_source (repo keeps .ipynb, converted on deploy) | fabric_native (ADR)
+
+# ---------------------------------------------------------------
+# Medallion conventions. Override only where the project differs from L1 defaults.
+# ---------------------------------------------------------------
+medallion:
+  bronze:
+    keep_raw_history: true
+    add_metadata_cols: [_ingest_ts, _source_id, _batch_id, _file_name]
+    retention: 400d
+  silver:
+    dedupe: by_business_key_and_latest_change
+    scd_default: type_2            # type_1 | type_2 | snapshot | none
+    dq_failure_policy: quarantine  # quarantine | fail_batch | warn
+  gold:
+    model: star                    # star | wide | data_vault_source_only
+    semantic_model: direct_lake    # direct_lake | import | directquery | none
+    conformed_dimensions: [dim_date, dim_customer, dim_product, dim_store]
+
+# ---------------------------------------------------------------
+# Orchestration, monitoring and alerting.
+# ---------------------------------------------------------------
+orchestration:
+  pattern: metadata_driven         # metadata_driven | hand_built
+  control_store: lakehouse_table   # lakehouse_table | warehouse_table | sql_db
+  schedule_timezone: Asia/Kolkata
+  retry: {count: 3, interval_min: 10}
+  reprocessing: partition_overwrite   # partition_overwrite | merge_replay | full_rebuild
+  dependencies: "gold after silver after bronze per source group"
+
+observability:
+  run_log_table: ops.pipeline_run_log
+  metrics: [row_counts, rejects, freshness_lag, duration, capacity_cu, dq_failures]
+  alert_channel: teams           # teams | email | webhook | pager
+  alert_recipients: [data-platform-oncall@example.com]
+  severity:
+    - {level: P1, when: "gold freshness breach or pipeline failed in prod", response: "15 min"}
+    - {level: P2, when: "DQ failure above threshold", response: "4 h"}
+    - {level: P3, when: "schema drift detected", response: "next business day"}
+  sla_dashboard: true
+
+# ---------------------------------------------------------------
+# Security and governance.
+# ---------------------------------------------------------------
+security:
+  workspace_roles:
+    admin: [group:acme-dataplatform-admins]
+    contributor: [group:acme-dataeng]
+    viewer: [group:acme-analysts]
+  row_level_security: [region]     # columns or roles that filter data per user
+  column_level_security: [CUSTOMER_EMAIL]
+  sensitivity_labels: true
+  network: private_endpoint        # public | private_endpoint | vnet_managed
+  audit: true
+
+# ---------------------------------------------------------------
+# How much the AI may do on its own. See docs/ARCHITECTURE.md section 4.
+# ---------------------------------------------------------------
+ai_settings:
+  autonomy: draft                  # suggest | draft | execute
+  require_gate_for: [phase_exit, production_deploy, schema_change, deletion, capacity_change]
+  data_in_prompts: none            # none | schema_only | masked_sample
+  masked_sample_rows: 0            # used only if data_in_prompts is masked_sample
+  verify_product_facts: true       # check Microsoft Learn before stating limits or SKUs
+  reviewer_enabled: true
+  approvers:                       # roles, not names, in the repo. Map roles to people in the ADO environment
+    define_and_requirements: business_owner
+    design: solution_architect
+    plan: project_lead
+    code_merge: two_reviewers_one_senior
+    acceptance: customer_business_owner
+    prod_release: release_manager_and_change_board
+  ado_integration:
+    sync_backlog: dry_run_then_confirm   # dry_run_then_confirm | off
+    link_commits_to_boards: true         # AB#<id> in commit messages and PR titles
+  metrics:
+    record_to: .fabric-dlc/metrics.jsonl
+    baseline_captured: false             # set true in phase 0 when an effort baseline exists
+    baseline_effort_person_days: UNKNOWN
+    blended_daily_rate: UNKNOWN          # used only for ROI, never shared outside the repo
+
+# ---------------------------------------------------------------
+# Open questions the customer or you must answer. The plugin adds to this list.
+# ---------------------------------------------------------------
+open_questions:
+  - id: Q-001
+    question: Is the SAP extractor (ODP/CDS) licensed and approved by the customer's SAP team?
+    owner: customer-sap-team
+    blocks: [sap_orders]
+  - id: Q-002
+    question: Expected concurrent Power BI users at go-live?
+    owner: customer-bi-lead
+    blocks: [platform.fabric_capacity.sku]

@@ -1,0 +1,27 @@
+# Deliberately broken constitution, used to test the validator. It must FAIL.
+schema_version: 1
+project_id: test-github-sales
+decision:
+  status: approved
+  approved_by_roles: []
+source_control:
+  mode: dual
+  primary_of_record: github
+  mirror: github
+  mirror_direction: both_ways
+  mirror_sync: sometimes
+  fabric_connection: primary_and_mirror
+notebook_format: ipynb_source
+strip_outputs_before_commit: false
+orchestrator: fabric_pipelines
+commit_policy:
+  who_commits: ai_on_feature_branch
+  ai_may_push: main
+  commit_trigger: on_gate_approval
+  client_repo: true
+  client_approval_before_commit: none
+  pr_required_for_main: false
+lifecycle:
+  pilot_required: false
+ai_policy:
+  autonomy: draft

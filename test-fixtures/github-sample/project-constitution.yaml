@@ -1,0 +1,36 @@
+schema_version: 1
+project_id: test-github-sales
+decision:
+  status: approved
+  approved_by_roles: [project_lead]
+  approved_on: 2026-11-29
+source_control:
+  mode: github
+  branch_model: trunk_with_release
+  protected_branches: [main, test, prod]
+  github:
+    organisation: example-org
+    repo: test-github-sales
+    visibility: private
+notebook_format: ipynb_source
+strip_outputs_before_commit: true
+orchestrator: fabric_pipelines
+commit_policy:
+  who_commits: ai_on_feature_branch
+  ai_may_push: feature_branches_only
+  commit_trigger: on_gate_approval
+  client_repo: false
+  client_approval_before_commit: none
+  signed_commits: false
+  pr_required_for_main: true
+lifecycle:
+  pilot_required: true
+  pilot:
+    duration_weeks: 2
+    users: 3 analysts
+    success_criteria: "freshness SLA met on 9 of 10 days; 0 P1 incidents"
+  production_readiness_review: true
+  hypercare_weeks: 1
+ai_policy:
+  autonomy: draft
+  client_ai_policy_reviewed: true

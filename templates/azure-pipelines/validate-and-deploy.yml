@@ -1,0 +1,75 @@
+# Azure Pipelines: validate on pull request, deploy to test and prod through ADO environments.
+# Register this file as a pipeline in Azure DevOps. Environments "test" and "prod" must exist with
+# approvals and checks (approvals live in the environment, not in this file).
+# Secrets come from a variable group linked to Azure Key Vault. VERIFY the service connection
+# type (workload identity federation) for your organisation.
+trigger:
+  branches:
+    include: [main]
+pr:
+  branches:
+    include: [main]
+
+variables:
+  - group: fabric-config-nonsecret     # workspace names, non-secret IDs
+  - group: fabric-config-keyvault      # linked to Key Vault; secrets are masked in logs
+
+stages:
+  - stage: Validate
+    jobs:
+      - job: validate
+        pool: {vmImage: ubuntu-latest}
+        steps:
+          - task: UsePythonVersion@0
+            inputs: {versionSpec: "3.12"}
+          - script: pip install -r requirements-dev.txt ruff pyyaml
+            displayName: Install tools
+          - script: ruff check src tests
+            displayName: Lint Python
+          - script: pytest tests/unit -q
+            displayName: Unit tests
+          - script: python3 scripts/validate_constitution.py .
+            displayName: Constitution and definition check
+
+  - stage: DeployTest
+    dependsOn: Validate
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: deploy_test
+        environment: test              # approval check on this environment
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: UsePythonVersion@0
+                  inputs: {versionSpec: "3.12"}
+                - script: pip install fabric-cicd
+                  displayName: Install fabric-cicd
+                - script: python src/deploy/deploy.py --environment test
+                  displayName: Deploy to test workspace
+                  env:
+                    AZURE_TENANT_ID: $(aztenantid)
+                    AZURE_CLIENT_ID: $(azclientid)
+                    AZURE_CLIENT_SECRET: $(azspnsecret)
+
+  - stage: DeployProd
+    dependsOn: DeployTest
+    jobs:
+      - deployment: deploy_prod
+        environment: prod              # approvals, checks and branch control on this environment
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: UsePythonVersion@0
+                  inputs: {versionSpec: "3.12"}
+                - script: pip install fabric-cicd
+                  displayName: Install fabric-cicd
+                - script: python src/deploy/deploy.py --environment prod
+                  displayName: Deploy to prod workspace
+                  env:
+                    AZURE_TENANT_ID: $(aztenantid)
+                    AZURE_CLIENT_ID: $(azclientid)
+                    AZURE_CLIENT_SECRET: $(azspnsecret)

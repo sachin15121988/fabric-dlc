@@ -1,0 +1,6 @@
+{
+  "name": "fabric-dlc",
+  "version": "0.3.0",
+  "description": "AI-assisted data engineering lifecycle for Microsoft Fabric projects: define the project once, then design, build, test, deploy and operate it through gated phases.",
+  "keywords": ["microsoft-fabric", "onelake", "medallion", "data-engineering", "dataops", "lifecycle"]
+}

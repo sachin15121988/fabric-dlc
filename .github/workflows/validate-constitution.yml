@@ -1,0 +1,43 @@
+# CI test for fabric-dlc itself. Runs the constitution validator on the two fixtures.
+# Expected result, and the reason the job is green:
+#   - test-fixtures/github-sample must PASS (exit 0)
+#   - test-fixtures/bad-dual must FAIL (exit 1). If it passes, the validator is broken.
+name: validate-constitution
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validator-self-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Good fixture must pass
+        run: python3 scripts/validate_constitution.py test-fixtures/github-sample
+
+      - name: Broken fixture must fail
+        run: |
+          if python3 scripts/validate_constitution.py test-fixtures/bad-dual; then
+            echo "::error::bad-dual passed, but it must fail. The validator is not catching errors."
+            exit 1
+          else
+            echo "bad-dual failed as expected."
+          fi
+
+      - name: Template parses as YAML
+        run: |
+          python3 -c "import yaml; [yaml.safe_load(open(f)) for f in ['templates/project-constitution.yaml','templates/project-definition.yaml']]; print('templates OK')"
