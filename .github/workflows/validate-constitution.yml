@@ -41,3 +41,6 @@ jobs:
       - name: Template parses as YAML
         run: |
           python3 -c "import yaml; [yaml.safe_load(open(f)) for f in ['templates/project-constitution.yaml','templates/project-definition.yaml']]; print('templates OK')"
+
+      - name: Unit tests for the deploy script
+        run: python3 -m unittest discover -s tests/unit -v
