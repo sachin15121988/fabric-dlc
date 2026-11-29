@@ -1,0 +1,29 @@
+schema_version: 1
+project:
+  id: test-github-sales
+  name: GitHub test project (sales)
+  owner: test-owner
+  delivery_stage: POC
+  mode: greenfield
+  scale_profile: S
+  total_raw_volume: 20GB
+  team_size_after_go_live: 2
+legacy: {}
+use_cases:
+  - id: uc1
+    title: Daily sales summary
+    freshness_sla: 24h
+    acceptance:
+      - "Daily revenue reconciles to the source file total"
+sources:
+  - id: pos_files
+    type: file_csv
+    change_detection: file_drop
+    classification: internal
+    pii_columns: []
+tooling:
+  azure_devops:
+    project: UNKNOWN
+ai_settings:
+  autonomy: draft
+  data_in_prompts: none
